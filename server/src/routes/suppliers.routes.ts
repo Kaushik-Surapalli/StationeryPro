@@ -36,9 +36,9 @@ router.get('/', authenticate, requirePermission('suppliers'), async (req, res, n
         ...(search
           ? {
               OR: [
-                { name: { contains: search } },
-                { phone: { contains: search } },
-                { contactPerson: { contains: search } },
+                { name: { contains: search, mode: 'insensitive' } },
+                { phone: { contains: search, mode: 'insensitive' } },
+                { contactPerson: { contains: search, mode: 'insensitive' } },
               ],
             }
           : {}),

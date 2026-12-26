@@ -40,6 +40,7 @@
 
 ### Prerequisites
 - Node.js 20+ and npm
+- PostgreSQL: `docker compose up -d`, then copy `.env.example` to `server/.env`
 
 ### Setup & Run
 ```bash
@@ -84,22 +85,16 @@ Tested scenarios include:
 
 ---
 
-## Switching to PostgreSQL (Production)
+## Deploying to Railway
 
-Local development uses **SQLite** via Prisma ORM for zero-config reliability. To deploy with **PostgreSQL**:
+Add a PostgreSQL database, then set these on the app service:
 
-1. Start PostgreSQL (e.g. `docker compose up -d` using the included `docker-compose.yml`).
-2. Copy `server/.env` from `.env.example` and set:
-   ```env
-   DATABASE_URL="postgresql://stationerypro:stationerypro_change_me@localhost:5432/stationerypro?schema=public"
-   ```
-3. In `server/prisma/schema.prisma`, change `provider = "sqlite"` to `provider = "postgresql"`.
-4. Run:
-   ```bash
-   npx prisma generate
-   npx prisma db push
-   npm run db:seed
-   ```
+- `DATABASE_URL=${{Postgres.DATABASE_URL}}`
+- `NODE_ENV=production`
+- `JWT_SECRET` and `SANDBOX_WEBHOOK_SECRET`: long random strings
+- `SEED_OWNER_PASSWORD` and `SEED_CASHIER_PASSWORD`: set before the first deploy, or the demo passwords above are used
+
+`npm run build` installs and builds both apps. `npm start` applies the schema, seeds an empty database and serves the app.
 
 ---
 
@@ -146,4 +141,3 @@ By default, StationeryPro runs in **SANDBOX** mode (zero credentials needed). To
 
 - **Live UPI / Razorpay verification** requires real merchant API keys and a publicly reachable HTTPS webhook URL. Without those keys, the app runs transparently in **SANDBOX** mode.
 - **Email delivery for password resets** returns a dev reset token in non-production environments; connect SMTP (e.g., Nodemailer/SES) for production emails.
-- **Local database default** is SQLite for zero-config reliability; switch to PostgreSQL for multi-terminal concurrent production deployments.
