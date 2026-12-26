@@ -4,6 +4,9 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
+  // Deploys run this on every start; leave a database that already has users alone.
+  if (process.argv.includes('--if-empty') && (await prisma.user.count()) > 0) return;
+
   console.log('Seeding StationeryPro database with clearly labelled demo data...');
 
   // 1. Shop Settings
@@ -37,8 +40,8 @@ async function main() {
   });
 
   // 2. Users (Owner + Cashier)
-  const ownerHash = await bcrypt.hash('Owner@123', 10);
-  const cashierHash = await bcrypt.hash('Cashier@123', 10);
+  const ownerHash = await bcrypt.hash(process.env.SEED_OWNER_PASSWORD || 'Owner@123', 10);
+  const cashierHash = await bcrypt.hash(process.env.SEED_CASHIER_PASSWORD || 'Cashier@123', 10);
 
   const owner = await prisma.user.upsert({
     where: { email: 'owner@stationerypro.in' },
@@ -435,8 +438,8 @@ async function main() {
 
   console.log('Seed completed successfully.');
   console.log('Demo Accounts:');
-  console.log('  Owner  : owner@stationerypro.in / Owner@123');
-  console.log('  Cashier: cashier@stationerypro.in / Cashier@123');
+  console.log('  Owner  : owner@stationerypro.in');
+  console.log('  Cashier: cashier@stationerypro.in');
 }
 
 main()

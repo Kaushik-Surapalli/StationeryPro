@@ -308,10 +308,10 @@ router.get('/', authenticate, requirePermission('payments'), async (req, res, ne
     if (method) where.method = method;
     if (search) {
       where.OR = [
-        { providerOrderId: { contains: search } },
-        { providerPaymentId: { contains: search } },
-        { sale: { invoiceNumber: { contains: search } } },
-        { customer: { name: { contains: search } } },
+        { providerOrderId: { contains: search, mode: 'insensitive' } },
+        { providerPaymentId: { contains: search, mode: 'insensitive' } },
+        { sale: { invoiceNumber: { contains: search, mode: 'insensitive' } } },
+        { customer: { name: { contains: search, mode: 'insensitive' } } },
       ];
     }
 

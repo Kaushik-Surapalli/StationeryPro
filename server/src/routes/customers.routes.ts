@@ -36,9 +36,9 @@ router.get('/', authenticate, requirePermission('customers'), async (req, res, n
     if (creditOnly) where.creditBalancePaise = { gt: 0 };
     if (search) {
       where.OR = [
-        { name: { contains: search } },
-        { phone: { contains: search } },
-        { email: { contains: search } },
+        { name: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
       ];
     }
 
