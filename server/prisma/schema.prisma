@@ -1,0 +1,443 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String               @id @default(cuid())
+  name                String
+  email               String               @unique
+  phone               String?
+  passwordHash        String
+  role                String               @default("CASHIER") // OWNER | CASHIER
+  permissions         String               @default("[]") // JSON array of module permission keys
+  isActive            Boolean              @default(true)
+  lastLoginAt         DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  sales               Sale[]               @relation("CashierSales")
+  cancelledSales      Sale[]               @relation("CancelledSales")
+  stockMovements      StockMovement[]
+  creditTransactions  CreditTransaction[]
+  purchases           Purchase[]
+  supplierPayments    SupplierPayment[]
+  expenses            Expense[]
+  refunds             Refund[]
+  reconciledPayments  Payment[]            @relation("ReconciledPayments")
+  auditLogs           AuditLog[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  color       String    @default("#4f46e5")
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  products    Product[]
+}
+
+model Supplier {
+  id            String            @id @default(cuid())
+  name          String
+  contactPerson String?
+  phone         String
+  email         String?
+  address       String?
+  gstin         String?
+  notes         String?
+  balancePaise  Int               @default(0) // Outstanding payable to supplier
+  isActive      Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  products      Product[]
+  purchases     Purchase[]
+  payments      SupplierPayment[]
+}
+
+model Product {
+  id                 String          @id @default(cuid())
+  name               String
+  sku                String          @unique
+  barcode            String?         @unique
+  hsnCode            String?
+  brand              String?
+  description        String?
+  unit               String          @default("pcs")
+  purchasePricePaise Int
+  sellingPricePaise  Int
+  gstRate            Float           @default(12) // 0, 5, 12, 18, 28
+  quantity           Int             @default(0)
+  minStockLevel      Int             @default(10)
+  imageUrl           String?
+  isArchived         Boolean         @default(false)
+  categoryId         String
+  category           Category        @relation(fields: [categoryId], references: [id])
+  supplierId         String?
+  supplier           Supplier?       @relation(fields: [supplierId], references: [id])
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  stockMovements     StockMovement[]
+  saleItems          SaleItem[]
+  purchaseItems      PurchaseItem[]
+
+  @@index([categoryId])
+  @@index([supplierId])
+  @@index([name])
+}
+
+model StockMovement {
+  id             String   @id @default(cuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id])
+  type           String   // INITIAL | PURCHASE | SALE | ADJUSTMENT_IN | ADJUSTMENT_OUT | CANCEL_RESTORE | REFUND_RESTORE
+  quantityChange Int
+  previousQty    Int
+  newQty         Int
+  referenceType  String?  // SALE | PURCHASE | MANUAL | REFUND
+  referenceId    String?
+  reason         String?
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  createdAt      DateTime @default(now())
+
+  @@index([productId, createdAt])
+}
+
+model Customer {
+  id                 String              @id @default(cuid())
+  name               String
+  phone              String              @unique
+  email              String?
+  address            String?
+  gstin              String?
+  creditAuthorized   Boolean             @default(false)
+  creditLimitPaise   Int                 @default(0)
+  creditBalancePaise Int                 @default(0)
+  notes              String?
+  isActive           Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  sales              Sale[]
+  payments           Payment[]
+  creditTransactions CreditTransaction[]
+}
+
+model Sale {
+  id             String    @id @default(cuid())
+  invoiceNumber  String    @unique
+  idempotencyKey String    @unique
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  cashierId      String
+  cashier        User      @relation("CashierSales", fields: [cashierId], references: [id])
+  status         String    @default("COMPLETED") // PENDING_PAYMENT | COMPLETED | CANCELLED | REFUNDED
+  paymentStatus  String    @default("PENDING")   // INITIATED | PENDING | PARTIAL | SUCCESSFUL | FAILED | CANCELLED | REFUNDED | MANUAL_REVIEW
+  paymentMethod  String    // CASH | UPI | CARD | SPLIT | CREDIT
+  subtotalPaise  Int
+  discountPaise  Int       @default(0)
+  taxablePaise   Int
+  cgstPaise      Int       @default(0)
+  sgstPaise      Int       @default(0)
+  igstPaise      Int       @default(0)
+  taxPaise       Int       @default(0)
+  roundOffPaise  Int       @default(0)
+  totalPaise     Int
+  paidPaise      Int       @default(0)
+  creditPaise    Int       @default(0)
+  isInterState   Boolean   @default(false)
+  placeOfSupply  String    @default("Maharashtra (27)")
+  notes          String?
+  cancelledAt    DateTime?
+  cancelledById  String?
+  cancelledBy    User?     @relation("CancelledSales", fields: [cancelledById], references: [id])
+  cancelReason   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  items              SaleItem[]
+  payments           Payment[]
+  refunds            Refund[]
+  creditTransactions CreditTransaction[]
+
+  @@index([createdAt])
+  @@index([customerId])
+  @@index([status])
+}
+
+model SaleItem {
+  id                 String  @id @default(cuid())
+  saleId             String
+  sale               Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId          String
+  product            Product @relation(fields: [productId], references: [id])
+  productName        String
+  sku                String
+  hsnCode            String?
+  quantity           Int
+  unitPricePaise     Int
+  purchasePricePaise Int     @default(0) // Snapshot of cost at time of sale for accurate profit reporting
+  discountPaise      Int     @default(0)
+  taxablePaise       Int
+  gstRate            Float
+  cgstPaise          Int     @default(0)
+  sgstPaise          Int     @default(0)
+  igstPaise          Int     @default(0)
+  taxPaise           Int     @default(0)
+  totalPaise         Int
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+model Payment {
+  id                  String         @id @default(cuid())
+  saleId              String?
+  sale                Sale?          @relation(fields: [saleId], references: [id])
+  customerId          String?
+  customer            Customer?      @relation(fields: [customerId], references: [id])
+  method              String         // CASH | UPI | CARD | BANK_TRANSFER | CREDIT
+  provider            String         @default("SANDBOX") // MANUAL_CASH | SANDBOX | RAZORPAY
+  mode                String         @default("SANDBOX") // LIVE | SANDBOX
+  status              String         @default("INITIATED") // INITIATED | PENDING | SUCCESSFUL | FAILED | CANCELLED | REFUNDED | MANUAL_REVIEW
+  expectedAmountPaise Int
+  receivedAmountPaise Int            @default(0)
+  currency            String         @default("INR")
+  providerOrderId     String?
+  providerPaymentId   String?
+  providerQrId        String?
+  qrPayload           String?
+  idempotencyKey      String         @unique
+  verifiedAt          DateTime?
+  verifiedBy          String?        // WEBHOOK | API_VERIFY | MANUAL_RECONCILE | CASHIER_CONFIRM
+  failureReason       String?
+  reconciledAt        DateTime?
+  reconciledById      String?
+  reconciledBy        User?          @relation("ReconciledPayments", fields: [reconciledById], references: [id])
+  notes               String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  events              PaymentEvent[]
+  refunds             Refund[]
+
+  @@index([saleId])
+  @@index([status])
+  @@index([providerOrderId])
+  @@index([providerPaymentId])
+}
+
+model PaymentEvent {
+  id             String   @id @default(cuid())
+  paymentId      String
+  payment        Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  eventId        String   @unique // Prevents duplicate webhook processing
+  provider       String
+  eventType      String
+  source         String   @default("WEBHOOK") // WEBHOOK | API_VERIFY | MANUAL_RECONCILE | SYSTEM
+  signature      String?
+  signatureValid Boolean  @default(false)
+  amountPaise    Int?
+  currency       String?
+  statusResult   String?
+  rawPayload     String
+  processedAt    DateTime @default(now())
+
+  @@index([paymentId])
+}
+
+model Refund {
+  id            String   @id @default(cuid())
+  saleId        String
+  sale          Sale     @relation(fields: [saleId], references: [id])
+  paymentId     String?
+  payment       Payment? @relation(fields: [paymentId], references: [id])
+  amountPaise   Int
+  method        String   // CASH | UPI | ORIGINAL
+  reason        String
+  status        String   @default("COMPLETED") // PENDING | COMPLETED | FAILED
+  processedById String
+  processedBy   User     @relation(fields: [processedById], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@index([saleId])
+}
+
+model CreditTransaction {
+  id               String    @id @default(cuid())
+  customerId       String
+  customer         Customer  @relation(fields: [customerId], references: [id])
+  saleId           String?
+  sale             Sale?     @relation(fields: [saleId], references: [id])
+  type             String    // CREDIT_SALE | REPAYMENT | ADJUSTMENT | CANCEL_REVERSAL
+  amountPaise      Int       // Positive increases balance owed, negative decreases
+  balanceAfterPaise Int
+  paymentMethod    String?
+  dueDate          DateTime?
+  reference        String?
+  notes            String?
+  userId           String
+  user             User      @relation(fields: [userId], references: [id])
+  createdAt        DateTime  @default(now())
+
+  @@index([customerId, createdAt])
+}
+
+model Purchase {
+  id             String            @id @default(cuid())
+  purchaseNumber String            @unique
+  supplierId     String
+  supplier       Supplier          @relation(fields: [supplierId], references: [id])
+  invoiceRef     String?
+  invoiceFileUrl String?
+  status         String            @default("ORDERED") // ORDERED | RECEIVED | CANCELLED
+  subtotalPaise  Int
+  taxPaise       Int               @default(0)
+  totalPaise     Int
+  paidPaise      Int               @default(0)
+  duePaise       Int               @default(0)
+  notes          String?
+  orderedAt      DateTime          @default(now())
+  receivedAt     DateTime?
+  createdById    String
+  createdBy      User              @relation(fields: [createdById], references: [id])
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  items          PurchaseItem[]
+  payments       SupplierPayment[]
+
+  @@index([supplierId])
+}
+
+model PurchaseItem {
+  id            String   @id @default(cuid())
+  purchaseId    String
+  purchase      Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id])
+  quantity      Int
+  unitCostPaise Int
+  gstRate       Float    @default(12)
+  taxPaise      Int      @default(0)
+  totalPaise    Int
+
+  @@index([purchaseId])
+}
+
+model SupplierPayment {
+  id          String    @id @default(cuid())
+  supplierId  String
+  supplier    Supplier  @relation(fields: [supplierId], references: [id])
+  purchaseId  String?
+  purchase    Purchase? @relation(fields: [purchaseId], references: [id])
+  amountPaise Int
+  method      String    // CASH | UPI | BANK_TRANSFER | CHEQUE
+  reference   String?
+  notes       String?
+  paidAt      DateTime  @default(now())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@index([supplierId])
+}
+
+model Expense {
+  id            String   @id @default(cuid())
+  category      String   // RENT | ELECTRICITY | SALARIES | TRANSPORTATION | PACKAGING | MAINTENANCE | OTHER
+  amountPaise   Int
+  date          DateTime
+  description   String
+  paymentMethod String   @default("CASH")
+  receiptUrl    String?
+  createdById   String
+  createdBy     User     @relation(fields: [createdById], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([date])
+  @@index([category])
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  type       String    // LOW_STOCK | PAYMENT_SUCCESS | PAYMENT_PENDING | PAYMENT_FAILED | PAYMENT_REVIEW | CREDIT_DUE | STOCK_ADJUST | SYSTEM
+  severity   String    @default("INFO") // INFO | SUCCESS | WARNING | ERROR
+  title      String
+  message    String
+  entityType String?
+  entityId   String?
+  dedupKey   String?   @unique
+  isRead     Boolean   @default(false)
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([isRead, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  userName   String
+  action     String
+  entityType String
+  entityId   String?
+  details    String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model ShopSettings {
+  id                   Int      @id @default(1)
+  shopName             String   @default("StationeryPro Retail")
+  tagline              String   @default("Complete Stationery & Office Supplies")
+  address              String   @default("Shop 12, MG Road, Near City Library")
+  city                 String   @default("Pune")
+  state                String   @default("Maharashtra")
+  stateCode            String   @default("27")
+  pincode              String   @default("411001")
+  phone                String   @default("+91 98765 43210")
+  email                String   @default("billing@stationerypro.in")
+  gstin                String   @default("27AABCS1429B1ZB")
+  logoUrl              String?
+  invoicePrefix        String   @default("SP/2026-27")
+  nextInvoiceSeq       Int      @default(1)
+  invoiceTerms         String   @default("Goods once sold will not be taken back without original invoice. Subject to local jurisdiction.")
+  currency             String   @default("INR")
+  defaultInterState    Boolean  @default(false)
+  allowNegativeStock   Boolean  @default(false)
+  paymentProvider      String   @default("SANDBOX") // SANDBOX | RAZORPAY
+  paymentMode          String   @default("SANDBOX") // SANDBOX | LIVE
+  upiVpa               String   @default("stationerypro@upi")
+  upiMerchantName      String   @default("StationeryPro Retail")
+  lowStockAlertEnabled Boolean  @default(true)
+  paymentAlertEnabled  Boolean  @default(true)
+  creditAlertEnabled   Boolean  @default(true)
+  updatedAt            DateTime @updatedAt
+}
